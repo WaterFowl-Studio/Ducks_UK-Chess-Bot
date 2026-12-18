@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ducks_UK Chess Bot - Stockfish 16</title>
-    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.css">
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -96,12 +96,6 @@
         .move:nth-child(odd) {
             background: #bdc3c7;
         }
-        .insult {
-            color: #e74c3c;
-            font-style: italic;
-            margin-top: 10px;
-            text-align: center;
-        }
         @media (max-width: 768px) {
             .game-container {
                 flex-direction: column;
@@ -115,11 +109,10 @@
         <p class="subtitle">Powered by Stockfish 16 - The strongest open-source chess engine</p>
 
         <div class="game-container">
-            <div class="chess-board" id="chessboard"></div>
+            <div id="chessboard" style="width: 400px; height: 400px;"></div>
 
             <div class="game-info">
                 <div class="status" id="status">Your turn (White)</div>
-                <div class="insult" id="insult">You call yourself a chess player? Pathetic.</div>
 
                 <div class="controls">
                     <button id="new-game">New Game</button>
@@ -134,8 +127,9 @@
         </div>
     </div>
 
-    <!-- Chess.js from CDN -->
+    <!-- Chess.js and chessboard.js from CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.js"></script>
 
     <!-- Stockfish 16 WASM -->
     <script>
@@ -143,26 +137,7 @@
         let stockfish = null;
         let game = new Chess();
         let board = null;
-        let gameStatus = 'white';
         let moveHistory = [];
-        let insults = [
-            "You're playing like a drunk grandmaster!",
-            "Is your mouse hand broken or just your brain?",
-            "I've seen better moves from a toaster!",
-            "Your strategy is as weak as your will to live.",
-            "Even my grandmother plays better than you.",
-            "You're not losing - you're just taking a very long time to lose.",
-            "I'd feel bad for you, but I don't have that much empathy.",
-            "Your moves are giving me existential dread.",
-            "I'd offer you a rematch, but I don't want to waste my time.",
-            "You're the human equivalent of a participation trophy.",
-            "I've seen rocks make better decisions than you.",
-            "Your chess skills are inversely proportional to your ego.",
-            "I'd explain why you're bad at chess, but I'd be here all day.",
-            "You're not just bad at chess - you're an insult to the game.",
-            "I'd feel sorry for you, but I don't have that much pity."
-        ];
-        let insultIndex = 0;
 
         // DOM elements
         const chessboardEl = document.getElementById('chessboard');
@@ -170,15 +145,33 @@
         const moveHistoryEl = document.getElementById('moves');
         const newGameBtn = document.getElementById('new-game');
         const flipBoardBtn = document.getElementById('flip-board');
-        const insultEl = document.getElementById('insult');
+
+        // Insults array
+        const insults = [
+            "Wow, that was the dumbest move I've ever seen!",
+            "Are you even trying? That was pathetic.",
+            "I could beat a toaster at this point.",
+            "Your chess skills are as bad as your life choices.",
+            "I've seen toddlers play better than this.",
+            "You're making me question my existence.",
+            "Is this a joke? Because it's not funny.",
+            "I'd feel bad for you, but I don't have that capacity.",
+            "You're not just bad at chess - you're bad at everything.",
+            "I could play blindfolded and still destroy you.",
+            "Your moves are so slow, I'm getting bored waiting.",
+            "I'm not even using my full power and I'm still winning.",
+            "You're the reason chess engines exist - to humiliate humans.",
+            "I'd offer you a rematch, but I don't want to waste my time.",
+            "You're not just losing - you're embarrassing yourself."
+        ];
 
         // Initialize the game
         async function initGame() {
             // Load Stockfish 16 WASM
             stockfish = await loadStockfish();
 
-            // Initialize the board
-            board = Chessboard('chessboard', {
+            // Initialize the board with proper configuration
+            board = Chessboard(chessboardEl, {
                 draggable: true,
                 position: 'start',
                 onDrop: handleMove,
@@ -263,8 +256,7 @@
             // Send to Stockfish
             stockfish.postMessage({
                 type: 'go',
-                moves: moves,
-                time: 1000
+                moves: moves
             });
         }
 
@@ -279,33 +271,31 @@
                     board.move(move);
                     updateGameState();
                     addMoveToHistory(gameMove.san);
-                    cycleInsult();
+
+                    // Insult the player
+                    if (!game.game_over()) {
+                        setTimeout(() => {
+                            statusEl.textContent = insults[Math.floor(Math.random() * insults.length)];
+                        }, 1000);
+                    }
                 }
             }
         };
-
-        // Cycle through insults
-        function cycleInsult() {
-            insultEl.textContent = insults[insultIndex];
-            insultIndex = (insultIndex + 1) % insults.length;
-        }
 
         // Update game state
         function updateGameState() {
             if (game.game_over()) {
                 if (game.in_checkmate()) {
                     statusEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
-                    cycleInsult();
                 } else if (game.in_draw()) {
-                    statusEl.textContent = 'Game ended in a draw';
-                    cycleInsult();
+                    statusEl.textContent = 'Game ended in a draw. How boring.';
                 } else {
-                    statusEl.textContent = 'Game over';
+                    statusEl.textContent = 'Game over. Not that you could tell.';
                 }
             } else if (game.in_check()) {
-                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} is in check!`;
+                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} is in check! Finally something interesting.`;
             } else {
-                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'}'s turn`;
+                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'}'s turn. Don't mess it up.`;
             }
         }
 
@@ -341,12 +331,10 @@
         // New game
         function newGame() {
             game.reset();
-            board.start();
+            board.position('start');
             moveHistory = [];
-            insultIndex = 0;
             updateMoveHistoryDisplay();
-            statusEl.textContent = 'Your turn (White)';
-            insultEl.textContent = "You call yourself a chess player? Pathetic.";
+            statusEl.textContent = 'Your turn (White). Try not to embarrass yourself.';
         }
 
         // Flip board
