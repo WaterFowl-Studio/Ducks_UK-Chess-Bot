@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ducks_UK Chess Bot - Stockfish 16</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -21,26 +21,19 @@
             box-shadow: 0 0 20px rgba(0,0,0,0.1);
             padding: 20px;
         }
-        h1 {
-            color: #2c3e50;
-            text-align: center;
-            margin-bottom: 5px;
-        }
-        .subtitle {
-            text-align: center;
-            color: #7f8c8d;
-            margin-bottom: 20px;
-        }
+        h1 { color: #2c3e50; text-align: center; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #7f8c8d; margin-bottom: 20px; }
         .game-container {
             display: flex;
+            flex-wrap: wrap;
             gap: 20px;
             margin-top: 20px;
+            justify-content: center;
         }
-        .chess-board {
-            flex: 2;
-        }
+        #board { width: 400px; }
         .game-info {
             flex: 1;
+            min-width: 240px;
             display: flex;
             flex-direction: column;
             gap: 15px;
@@ -52,12 +45,9 @@
             border-radius: 5px;
             text-align: center;
             font-weight: bold;
+            min-height: 20px;
         }
-        .controls {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
+        .controls { display: flex; flex-direction: column; gap: 10px; }
         button {
             background: #3498db;
             color: white;
@@ -66,40 +56,22 @@
             border-radius: 5px;
             cursor: pointer;
             font-weight: bold;
-            transition: background 0.3s;
         }
-        button:hover {
-            background: #2980b9;
-        }
+        button:hover { background: #2980b9; }
         .move-history {
             background: #f9f9f9;
             border-radius: 5px;
             padding: 10px;
-            flex-grow: 1;
+            max-height: 300px;
             overflow-y: auto;
         }
-        .move-history h3 {
-            margin-top: 0;
-            color: #2c3e50;
-        }
-        .moves {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 5px;
-        }
+        .move-history h3 { margin-top: 0; color: #2c3e50; }
+        .move-row { margin: 4px 0; font-family: monospace; }
         .move {
             background: #ecf0f1;
-            padding: 3px 6px;
+            padding: 2px 6px;
             border-radius: 3px;
-            font-family: monospace;
-        }
-        .move:nth-child(odd) {
-            background: #bdc3c7;
-        }
-        @media (max-width: 768px) {
-            .game-container {
-                flex-direction: column;
-            }
+            margin-left: 4px;
         }
     </style>
 </head>
@@ -109,10 +81,10 @@
         <p class="subtitle">Powered by Stockfish 16 - The strongest open-source chess engine</p>
 
         <div class="game-container">
-            <div id="chessboard" style="width: 400px; height: 400px;"></div>
+            <div id="board"></div>
 
             <div class="game-info">
-                <div class="status" id="status">Your turn (White)</div>
+                <div class="status" id="status">Loading engine...</div>
 
                 <div class="controls">
                     <button id="new-game">New Game</button>
@@ -121,32 +93,18 @@
 
                 <div class="move-history">
                     <h3>Move History</h3>
-                    <div class="moves" id="moves"></div>
+                    <div id="moves"></div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Chess.js and chessboard.js from CDN -->
+    <!-- Dependencies: jQuery (required by chessboard.js), chessboard.js, chess.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.js"></script>
 
-    <!-- Stockfish 16 WASM -->
     <script>
-        // Stockfish 16 WASM implementation
-        let stockfish = null;
-        let game = new Chess();
-        let board = null;
-        let moveHistory = [];
-
-        // DOM elements
-        const chessboardEl = document.getElementById('chessboard');
-        const statusEl = document.getElementById('status');
-        const moveHistoryEl = document.getElementById('moves');
-        const newGameBtn = document.getElementById('new-game');
-        const flipBoardBtn = document.getElementById('flip-board');
-
-        // Insults array
         const insults = [
             "Wow, that was the dumbest move I've ever seen!",
             "Are you even trying? That was pathetic.",
@@ -156,194 +114,150 @@
             "You're making me question my existence.",
             "Is this a joke? Because it's not funny.",
             "I'd feel bad for you, but I don't have that capacity.",
-            "You're not just bad at chess - you're bad at everything.",
+            "You're not just bad at chess, you're bad at everything.",
             "I could play blindfolded and still destroy you.",
             "Your moves are so slow, I'm getting bored waiting.",
             "I'm not even using my full power and I'm still winning.",
-            "You're the reason chess engines exist - to humiliate humans.",
+            "You're the reason chess engines exist: to humiliate humans.",
             "I'd offer you a rematch, but I don't want to waste my time.",
-            "You're not just losing - you're embarrassing yourself."
+            "You're not just losing, you're embarrassing yourself."
         ];
 
-        // Initialize the game
-        async function initGame() {
-            // Load Stockfish 16 WASM
-            stockfish = await loadStockfish();
+        const game = new Chess();
+        const statusEl = document.getElementById('status');
+        const movesEl = document.getElementById('moves');
+        let board = null;
+        let engine = null;
+        let engineThinking = false;
+        let moveHistory = [];
 
-            // Initialize the board with proper configuration
-            board = Chessboard(chessboardEl, {
-                draggable: true,
-                position: 'start',
-                onDrop: handleMove,
-                pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
-            });
-
-            // Set up event listeners
-            newGameBtn.addEventListener('click', newGame);
-            flipBoardBtn.addEventListener('click', flipBoard);
-
-            // Start first game
-            newGame();
+        // Stockfish 16 (single-threaded build, works on GitHub Pages without special headers)
+        function createEngine() {
+            const src = 'https://cdn.jsdelivr.net/npm/stockfish@16.1.0/src/stockfish-nnue-16-single.js';
+            const blob = new Blob([`importScripts('${src}');`], { type: 'application/javascript' });
+            const worker = new Worker(URL.createObjectURL(blob));
+            worker.onmessage = (e) => onEngineLine(String(e.data));
+            worker.postMessage('uci');
+            worker.postMessage('isready');
+            return worker;
         }
 
-        // Load Stockfish 16 WASM
-        async function loadStockfish() {
-            return new Promise((resolve) => {
-                const engine = new Worker(URL.createObjectURL(new Blob([`
-                    importScripts('https://cdn.jsdelivr.net/npm/stockfish@16.1.0/stockfish.wasm.js');
-
-                    let engine = null;
-
-                    self.onmessage = function(e) {
-                        if (e.data === 'init') {
-                            engine = Stockfish();
-                            engine.addMessageListener(function(line) {
-                                if (line.startsWith('bestmove')) {
-                                    const bestMove = line.split(' ')[1];
-                                    self.postMessage({ type: 'bestmove', move: bestMove });
-                                }
-                            });
-                            self.postMessage({ type: 'ready' });
-                        } else if (e.data.type === 'go') {
-                            engine.postMessage('position startpos moves ' + e.data.moves);
-                            engine.postMessage('go movetime 1000');
-                        }
-                    };
-                `], { type: 'application/javascript' })));
-
-                engine.onmessage = (e) => {
-                    if (e.data && e.data.type === 'ready') {
-                        resolve(engine);
-                    }
-                };
-
-                engine.postMessage('init');
-            });
-        }
-
-        // Handle player moves
-        function handleMove(source, target) {
-            // Check if move is valid
-            const move = game.move({
-                from: source,
-                to: target,
-                promotion: 'q' // Always promote to queen for simplicity
-            });
-
-            if (move === null) return 'snapback'; // Invalid move
-
-            // Update game state
-            updateGameState();
-            addMoveToHistory(move.san);
-
-            // If game is over, don't make AI move
-            if (game.game_over()) return;
-
-            // Make AI move after a short delay
-            setTimeout(makeAIMove, 500);
-            return 'snapback';
-        }
-
-        // Make AI move
-        function makeAIMove() {
-            if (game.game_over()) return;
-
-            statusEl.textContent = "Ducks_UK is calculating your humiliation...";
-
-            // Get all moves in UCI format
-            const moves = game.history({ verbose: true }).map(m => m.from + m.to + (m.promotion ? m.promotion : '')).join(' ');
-
-            // Send to Stockfish
-            stockfish.postMessage({
-                type: 'go',
-                moves: moves
-            });
-        }
-
-        // Process AI move
-        stockfish.onmessage = function(e) {
-            if (e.data && e.data.type === 'bestmove') {
-                const move = e.data.move;
-
-                // Make the move on the board
-                const gameMove = game.move(move);
-                if (gameMove) {
-                    board.move(move);
-                    updateGameState();
-                    addMoveToHistory(gameMove.san);
-
-                    // Insult the player
-                    if (!game.game_over()) {
-                        setTimeout(() => {
-                            statusEl.textContent = insults[Math.floor(Math.random() * insults.length)];
-                        }, 1000);
-                    }
-                }
+        function onEngineLine(line) {
+            if (line === 'readyok') {
+                statusEl.textContent = "Your turn (White). Try not to embarrass yourself.";
+            } else if (line.startsWith('bestmove')) {
+                const uci = line.split(' ')[1];
+                if (uci && uci !== '(none)') applyEngineMove(uci);
             }
-        };
+        }
 
-        // Update game state
-        function updateGameState() {
+        function requestEngineMove() {
+            const moves = game.history({ verbose: true })
+                .map(m => m.from + m.to + (m.promotion || ''))
+                .join(' ');
+            engineThinking = true;
+            statusEl.textContent = "Ducks_UK is calculating your humiliation...";
+            engine.postMessage(moves ? `position startpos moves ${moves}` : 'position startpos');
+            engine.postMessage('go movetime 1000');
+        }
+
+        function applyEngineMove(uci) {
+            engineThinking = false;
+            const move = game.move({
+                from: uci.substring(0, 2),
+                to: uci.substring(2, 4),
+                promotion: uci[4] || 'q'
+            });
+            if (!move) return;
+
+            board.position(game.fen());
+            addMoveToHistory(move.san);
+            updateStatus();
+
+            if (!game.game_over()) {
+                const insult = insults[Math.floor(Math.random() * insults.length)];
+                statusEl.textContent = insult;
+                setTimeout(updateStatus, 4000);
+            }
+        }
+
+        // Human move
+        function onDragStart(source, piece) {
+            if (game.game_over() || engineThinking) return false;
+            if (piece.search(/^b/) !== -1) return false; // only drag white pieces
+        }
+
+        function onDrop(source, target) {
+            const move = game.move({ from: source, to: target, promotion: 'q' });
+            if (move === null) return 'snapback';
+
+            addMoveToHistory(move.san);
+            updateStatus();
+
+            if (!game.game_over()) requestEngineMove();
+        }
+
+        function onSnapEnd() {
+            board.position(game.fen());
+        }
+
+        function updateStatus() {
             if (game.game_over()) {
                 if (game.in_checkmate()) {
-                    statusEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+                    statusEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins. Pathetic.`;
                 } else if (game.in_draw()) {
-                    statusEl.textContent = 'Game ended in a draw. How boring.';
+                    statusEl.textContent = 'Draw. How boring.';
                 } else {
                     statusEl.textContent = 'Game over. Not that you could tell.';
                 }
             } else if (game.in_check()) {
-                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} is in check! Finally something interesting.`;
+                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} is in check! Finally, something interesting.`;
             } else {
                 statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'}'s turn. Don't mess it up.`;
             }
         }
 
-        // Add move to history
-        function addMoveToHistory(move) {
-            moveHistory.push(move);
-            updateMoveHistoryDisplay();
-        }
-
-        // Update move history display
-        function updateMoveHistoryDisplay() {
-            moveHistoryEl.innerHTML = '';
-            const movesContainer = document.createElement('div');
-            movesContainer.className = 'moves';
-
+        function addMoveToHistory(san) {
+            moveHistory.push(san);
+            movesEl.innerHTML = '';
             for (let i = 0; i < moveHistory.length; i += 2) {
-                const whiteMove = moveHistory[i];
-                const blackMove = moveHistory[i + 1];
-
-                const moveElement = document.createElement('div');
-                moveElement.innerHTML = `<span>${Math.floor(i/2) + 1}.</span> <span class="move">${whiteMove}</span>`;
-
-                if (blackMove) {
-                    moveElement.innerHTML += ` <span class="move">${blackMove}</span>`;
-                }
-
-                movesContainer.appendChild(moveElement);
+                const row = document.createElement('div');
+                row.className = 'move-row';
+                row.innerHTML = `<span>${i / 2 + 1}.</span><span class="move">${moveHistory[i]}</span>` +
+                    (moveHistory[i + 1] ? `<span class="move">${moveHistory[i + 1]}</span>` : '');
+                movesEl.appendChild(row);
             }
-
-            moveHistoryEl.appendChild(movesContainer);
+            movesEl.scrollTop = movesEl.scrollHeight;
         }
 
-        // New game
         function newGame() {
             game.reset();
-            board.position('start');
+            board.start();
             moveHistory = [];
-            updateMoveHistoryDisplay();
-            statusEl.textContent = 'Your turn (White). Try not to embarrass yourself.';
+            movesEl.innerHTML = '';
+            engineThinking = false;
+            engine.postMessage('ucinewgame');
+            engine.postMessage('isready');
+            statusEl.textContent = "Your turn (White). Try not to embarrass yourself.";
         }
 
-        // Flip board
-        function flipBoard() {
-            board.flip();
-        }
+        // Start: build the board first, then the engine
+        window.addEventListener('load', () => {
+            board = Chessboard('board', {
+                draggable: true,
+                position: 'start',
+                onDragStart: onDragStart,
+                onDrop: onDrop,
+                onSnapEnd: onSnapEnd,
+                pieceTheme: 'https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/img/chesspieces/wikipedia/{piece}.png'
+            });
 
-        // Initialize the game when the page loads
-        window.onload = initGame;
+            document.getElementById('new-game').addEventListener('click', newGame);
+            document.getElementById('flip-board').addEventListener('click', () => board.flip());
+
+            engine = createEngine();
+            statusEl.textContent = "Your turn (White). Try not to embarrass yourself.";
+        });
     </script>
 </body>
 </html>
