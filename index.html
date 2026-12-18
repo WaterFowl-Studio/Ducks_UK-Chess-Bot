@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ducks_UK Chess Bot - Stockfish 16</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            margin-bottom: 20px;
+        }
+        .game-container {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .chess-board {
+            flex: 2;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .game-info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .status {
+            background: #3498db;
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .difficulty {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        select {
+            padding: 8px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+        .move-history {
+            background: #f9f9f9;
+            border-radius: 5px;
+            padding: 10px;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+        .move-history h3 {
+            margin-top: 0;
+            color: #2c3e50;
+        }
+        .moves {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .move {
+            background: #ecf0f1;
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+        .move:nth-child(odd) {
+            background: #bdc3c7;
+        }
+        @media (max-width: 768px) {
+            .game-container {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Ducks_UK Chess Bot</h1>
+        <p class="subtitle">Powered by Stockfish 16 - The strongest open-source chess engine</p>
+
+        <div class="game-container">
+            <div class="chess-board" id="chessboard"></div>
+
+            <div class="game-info">
+                <div class="status" id="status">Your turn (White)</div>
+
+                <div class="controls">
+                    <button id="new-game">New Game</button>
+                    <button id="flip-board">Flip Board</button>
+                    <div class="difficulty">
+                        <label for="difficulty">Difficulty:</label>
+                        <select id="difficulty">
+                            <option value="1">1 (Beginner)</option>
+                            <option value="5">5 (Intermediate)</option>
+                            <option value="10" selected>10 (Advanced)</option>
+                            <option value="20">20 (Expert)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="move-history">
+                    <h3>Move History</h3>
+                    <div class="moves" id="moves"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chess.js from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
+
+    <!-- Stockfish 16 WASM -->
+    <script>
+        // Stockfish 16 WASM implementation
+        let stockfish = null;
+        let game = new Chess();
+        let board = null;
+        let gameStatus = 'white';
+        let moveHistory = [];
+        let difficulty = 10;
+
+        // DOM elements
+        const chessboardEl = document.getElementById('chessboard');
+        const statusEl = document.getElementById('status');
+        const moveHistoryEl = document.getElementById('moves');
+        const newGameBtn = document.getElementById('new-game');
+        const flipBoardBtn = document.getElementById('flip-board');
+        const difficultySelect = document.getElementById('difficulty');
+
+        // Initialize the game
+        async function initGame() {
+            // Load Stockfish 16 WASM
+            stockfish = await loadStockfish();
+
+            // Initialize the board
+            board = Chessboard('chessboard', {
+                draggable: true,
+                position: 'start',
+                onDrop: handleMove,
+                pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+            });
+
+            // Set up event listeners
+            newGameBtn.addEventListener('click', newGame);
+            flipBoardBtn.addEventListener('click', flipBoard);
+            difficultySelect.addEventListener('change', setDifficulty);
+
+            // Start first game
+            newGame();
+        }
+
+        // Load Stockfish 16 WASM
+        async function loadStockfish() {
+            return new Promise((resolve) => {
+                const engine = new Worker(URL.createObjectURL(new Blob([`
+                    importScripts('https://cdn.jsdelivr.net/npm/stockfish@16.1.0/stockfish.wasm.js');
+
+                    let engine = null;
+
+                    self.onmessage = function(e) {
+                        if (e.data === 'init') {
+                            engine = Stockfish();
+                            engine.addMessageListener(function(line) {
+                                if (line.startsWith('bestmove')) {
+                                    const bestMove = line.split(' ')[1];
+                                    self.postMessage({ type: 'bestmove', move: bestMove });
+                                }
+                            });
+                            self.postMessage({ type: 'ready' });
+                        } else if (e.data.type === 'go') {
+                            engine.postMessage('position startpos moves ' + e.data.moves);
+                            engine.postMessage('go movetime ' + e.data.time);
+                        }
+                    };
+                `], { type: 'application/javascript' })));
+
+                engine.onmessage = (e) => {
+                    if (e.data && e.data.type === 'ready') {
+                        resolve(engine);
+                    }
+                };
+
+                engine.postMessage('init');
+            });
+        }
+
+        // Handle player moves
+        function handleMove(source, target) {
+            // Check if move is valid
+            const move = game.move({
+                from: source,
+                to: target,
+                promotion: 'q' // Always promote to queen for simplicity
+            });
+
+            if (move === null) return 'snapback'; // Invalid move
+
+            // Update game state
+            updateGameState();
+            addMoveToHistory(move.san);
+
+            // If game is over, don't make AI move
+            if (game.game_over()) return;
+
+            // Make AI move after a short delay
+            setTimeout(makeAIMove, 500);
+            return 'snapback';
+        }
+
+        // Make AI move
+        function makeAIMove() {
+            if (game.game_over()) return;
+
+            statusEl.textContent = "Ducks_UK is thinking...";
+
+            // Get all moves in UCI format
+            const moves = game.history({ verbose: true }).map(m => m.from + m.to + (m.promotion ? m.promotion : '')).join(' ');
+
+            // Send to Stockfish
+            stockfish.postMessage({
+                type: 'go',
+                moves: moves,
+                time: difficulty * 100 // Adjust time based on difficulty
+            });
+        }
+
+        // Process AI move
+        stockfish.onmessage = function(e) {
+            if (e.data && e.data.type === 'bestmove') {
+                const move = e.data.move;
+
+                // Make the move on the board
+                const gameMove = game.move(move);
+                if (gameMove) {
+                    board.move(move);
+                    updateGameState();
+                    addMoveToHistory(gameMove.san);
+                }
+            }
+        };
+
+        // Update game state
+        function updateGameState() {
+            if (game.game_over()) {
+                if (game.in_checkmate()) {
+                    statusEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+                } else if (game.in_draw()) {
+                    statusEl.textContent = 'Game ended in a draw';
+                } else {
+                    statusEl.textContent = 'Game over';
+                }
+            } else if (game.in_check()) {
+                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} is in check!`;
+            } else {
+                statusEl.textContent = `${game.turn() === 'w' ? 'White' : 'Black'}'s turn`;
+            }
+        }
+
+        // Add move to history
+        function addMoveToHistory(move) {
+            moveHistory.push(move);
+            updateMoveHistoryDisplay();
+        }
+
+        // Update move history display
+        function updateMoveHistoryDisplay() {
+            moveHistoryEl.innerHTML = '';
+            const movesContainer = document.createElement('div');
+            movesContainer.className = 'moves';
+
+            for (let i = 0; i < moveHistory.length; i += 2) {
+                const whiteMove = moveHistory[i];
+                const blackMove = moveHistory[i + 1];
+
+                const moveElement = document.createElement('div');
+                moveElement.innerHTML = `<span>${Math.floor(i/2) + 1}.</span> <span class="move">${whiteMove}</span>`;
+
+                if (blackMove) {
+                    moveElement.innerHTML += ` <span class="move">${blackMove}</span>`;
+                }
+
+                movesContainer.appendChild(moveElement);
+            }
+
+            moveHistoryEl.appendChild(movesContainer);
+        }
+
+        // New game
+        function newGame() {
+            game.reset();
+            board.start();
+            moveHistory = [];
+            updateMoveHistoryDisplay();
+            statusEl.textContent = 'Your turn (White)';
+        }
+
+        // Flip board
+        function flipBoard() {
+            board.flip();
+        }
+
+        // Set difficulty
+        function setDifficulty() {
+            difficulty = parseInt(difficultySelect.value);
+        }
+
+        // Initialize the game when the page loads
+        window.onload = initGame;
+    </script>
+</body>
+</html>
