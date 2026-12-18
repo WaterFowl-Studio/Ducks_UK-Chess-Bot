@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ducks_UK Chess Bot - Stockfish 16</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -13,7 +14,7 @@
             color: #333;
         }
         .container {
-            max-width: 800px;
+            max-width: 900px;
             margin: 0 auto;
             background: white;
             border-radius: 10px;
@@ -37,9 +38,6 @@
         }
         .chess-board {
             flex: 2;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            overflow: hidden;
         }
         .game-info {
             flex: 1;
@@ -73,16 +71,6 @@
         button:hover {
             background: #2980b9;
         }
-        .difficulty {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        select {
-            padding: 8px;
-            border-radius: 5px;
-            border: 1px solid #ddd;
-        }
         .move-history {
             background: #f9f9f9;
             border-radius: 5px;
@@ -108,6 +96,12 @@
         .move:nth-child(odd) {
             background: #bdc3c7;
         }
+        .insult {
+            color: #e74c3c;
+            font-style: italic;
+            margin-top: 10px;
+            text-align: center;
+        }
         @media (max-width: 768px) {
             .game-container {
                 flex-direction: column;
@@ -125,19 +119,11 @@
 
             <div class="game-info">
                 <div class="status" id="status">Your turn (White)</div>
+                <div class="insult" id="insult">You call yourself a chess player? Pathetic.</div>
 
                 <div class="controls">
                     <button id="new-game">New Game</button>
                     <button id="flip-board">Flip Board</button>
-                    <div class="difficulty">
-                        <label for="difficulty">Difficulty:</label>
-                        <select id="difficulty">
-                            <option value="1">1 (Beginner)</option>
-                            <option value="5">5 (Intermediate)</option>
-                            <option value="10" selected>10 (Advanced)</option>
-                            <option value="20">20 (Expert)</option>
-                        </select>
-                    </div>
                 </div>
 
                 <div class="move-history">
@@ -159,7 +145,24 @@
         let board = null;
         let gameStatus = 'white';
         let moveHistory = [];
-        let difficulty = 10;
+        let insults = [
+            "You're playing like a drunk grandmaster!",
+            "Is your mouse hand broken or just your brain?",
+            "I've seen better moves from a toaster!",
+            "Your strategy is as weak as your will to live.",
+            "Even my grandmother plays better than you.",
+            "You're not losing - you're just taking a very long time to lose.",
+            "I'd feel bad for you, but I don't have that much empathy.",
+            "Your moves are giving me existential dread.",
+            "I'd offer you a rematch, but I don't want to waste my time.",
+            "You're the human equivalent of a participation trophy.",
+            "I've seen rocks make better decisions than you.",
+            "Your chess skills are inversely proportional to your ego.",
+            "I'd explain why you're bad at chess, but I'd be here all day.",
+            "You're not just bad at chess - you're an insult to the game.",
+            "I'd feel sorry for you, but I don't have that much pity."
+        ];
+        let insultIndex = 0;
 
         // DOM elements
         const chessboardEl = document.getElementById('chessboard');
@@ -167,7 +170,7 @@
         const moveHistoryEl = document.getElementById('moves');
         const newGameBtn = document.getElementById('new-game');
         const flipBoardBtn = document.getElementById('flip-board');
-        const difficultySelect = document.getElementById('difficulty');
+        const insultEl = document.getElementById('insult');
 
         // Initialize the game
         async function initGame() {
@@ -185,7 +188,6 @@
             // Set up event listeners
             newGameBtn.addEventListener('click', newGame);
             flipBoardBtn.addEventListener('click', flipBoard);
-            difficultySelect.addEventListener('change', setDifficulty);
 
             // Start first game
             newGame();
@@ -211,7 +213,7 @@
                             self.postMessage({ type: 'ready' });
                         } else if (e.data.type === 'go') {
                             engine.postMessage('position startpos moves ' + e.data.moves);
-                            engine.postMessage('go movetime ' + e.data.time);
+                            engine.postMessage('go movetime 1000');
                         }
                     };
                 `], { type: 'application/javascript' })));
@@ -253,7 +255,7 @@
         function makeAIMove() {
             if (game.game_over()) return;
 
-            statusEl.textContent = "Ducks_UK is thinking...";
+            statusEl.textContent = "Ducks_UK is calculating your humiliation...";
 
             // Get all moves in UCI format
             const moves = game.history({ verbose: true }).map(m => m.from + m.to + (m.promotion ? m.promotion : '')).join(' ');
@@ -262,7 +264,7 @@
             stockfish.postMessage({
                 type: 'go',
                 moves: moves,
-                time: difficulty * 100 // Adjust time based on difficulty
+                time: 1000
             });
         }
 
@@ -277,17 +279,26 @@
                     board.move(move);
                     updateGameState();
                     addMoveToHistory(gameMove.san);
+                    cycleInsult();
                 }
             }
         };
+
+        // Cycle through insults
+        function cycleInsult() {
+            insultEl.textContent = insults[insultIndex];
+            insultIndex = (insultIndex + 1) % insults.length;
+        }
 
         // Update game state
         function updateGameState() {
             if (game.game_over()) {
                 if (game.in_checkmate()) {
                     statusEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+                    cycleInsult();
                 } else if (game.in_draw()) {
                     statusEl.textContent = 'Game ended in a draw';
+                    cycleInsult();
                 } else {
                     statusEl.textContent = 'Game over';
                 }
@@ -332,18 +343,15 @@
             game.reset();
             board.start();
             moveHistory = [];
+            insultIndex = 0;
             updateMoveHistoryDisplay();
             statusEl.textContent = 'Your turn (White)';
+            insultEl.textContent = "You call yourself a chess player? Pathetic.";
         }
 
         // Flip board
         function flipBoard() {
             board.flip();
-        }
-
-        // Set difficulty
-        function setDifficulty() {
-            difficulty = parseInt(difficultySelect.value);
         }
 
         // Initialize the game when the page loads
